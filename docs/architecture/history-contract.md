@@ -186,9 +186,79 @@ this patch contract; they require explicit compensating commands.
 
 The isolated schemas under `server/src/contracts` encode the v1 envelope and
 request shapes. Their tests validate shape and rejection boundaries, not patch
-execution or runtime behavior. The history-engine phase must separately test
-precondition checking, recipe execution, replay, inverse consistency where
-applicable, and transaction rollback. Migration tests must prove existing note
-data, action order, current state, and undo/redo behavior before any cutover.
+execution or runtime behavior. The pure-core phase separately tests precondition
+checking, recipe execution, replay, and inverse consistency where applicable.
+Persistence and API integration add transaction and ownership verification.
+Migration tests must prove existing note data, action order, current state, and
+undo/redo behavior before any cutover.
 
-No existing route imports these schemas in this phase.
+## Pure history core (Phase 3)
+
+The storage-independent core lives under `server/src/history-core`. Its patch
+functions operate on an in-memory `Map` keyed by typed resource identity and
+return a new map; they never mutate the supplied map or call a database adapter.
+Property paths traverse existing plain-object parents only. A missing parent,
+stale before-state, or resource mismatch is a `PATCH_CONFLICT`; the core does not
+silently create intermediate objects or merge concurrent changes.
+
+`CommandRegistry` resolves exact `(domain, type, version)` registrations. A
+registration provides a Zod payload schema and an asynchronous planner. The
+planner receives the parsed command intent plus caller context and returns a plan
+that is checked against the generic plan schema and registration identity. The
+registry does not persist data, authorize HTTP requests, or interpret command
+names; the application/domain layer remains responsible for authorization.
+
+The pure history reducer accepts append-only versioned events in contiguous
+workspace sequence/revision order. It updates applied and redo stacks, clears the
+redo branch when a new command arrives, and verifies that a transition references
+the current stack top and carries the target command's declared undo/redo recipe.
+`rebuildHistoryState` replays the same reducer over an ordered event array, so
+the projection can be reconstructed and compared deterministically.
+
+## Persistence and API boundary (Phase 4)
+
+The generic persistence models are separate from the existing note and action
+models. A workspace stores only its owner, domain, revision/sequence metadata,
+projection version, and linked undo/redo heads. Domain resources are stored by
+workspace and typed resource identity. Immutable `HistoryEvent` documents are
+the source of truth; linked `HistoryStackEntry` documents are a disposable
+projection, and `HistoryIdempotencyReceipt` stores the original successful
+response for request retries.
+
+Every mutating command, undo, or redo runs in one MongoDB transaction. It first
+authorizes the workspace by owner, checks the receipt before checking the
+expected revision, reconstructs history state from ordered events, and plans or
+applies the server-declared recipe. It then uses a conditional workspace
+revision/sequence/projection-version update as a write fence before replacing
+the stack projection and persisting changed resources, the next event, and its
+receipt. A transaction conflict or any later persistence failure aborts all of
+these writes. The linked projection is checked against replayed events; valid
+transitions update it incrementally, while inconsistent metadata or links trigger
+a full rebuild inside that same transaction. Simultaneous requests cannot commit
+competing repairs: only a transaction that wins the workspace write fence can
+commit.
+
+The current implementation replays the complete retained event log and checks
+the linked chains for each mutation. This prioritizes correctness and repair
+determinism, but mutation cost grows with history length; retaining events
+indefinitely makes checkpointed replay a future performance requirement.
+Checkpoints must remain derived data and be verifiably reproducible from the
+complete log. Registered planners also run inside a retryable transaction, so
+they must be deterministic and free of external side effects.
+
+The authenticated workspace API supports owner-scoped workspace listing,
+creation and reads, resource reads, paginated event reads, individual event
+details with resource snapshots before and after the event, the current
+undo/redo state, registered command execution, undo, and redo. Event snapshots
+are derived by replaying the complete log and applying each recorded recipe in
+order; they are not trusted as separately mutable event data. Command routes
+accept intent only; clients cannot submit patches, workspace ownership, event
+sequence, or revision values other than the expected revision. `createApp`
+accepts a matching command registry and history repository, constructs an
+isolated runtime when neither is supplied, and exposes the injected instances
+through app locals. Domain command registrations are intentionally separate
+from the generic API. This phase does not register notes or Kanban commands,
+migrate existing notes/history, or change the existing notes routes.
+Replica-set integration tests must verify transaction rollback/atomicity,
+concurrent write conflicts and projection repair, idempotency retries, ownership,
+and deterministic rebuilding from the event log.
