@@ -9,27 +9,22 @@ The project explores reliable history management, persistent state, and reversib
 ## Screenshots
 
 ### Sign In
-![Oops! Sign In](docs/screenshots/signin.webp)
 
 <img width="1914" height="914" alt="4" src="https://github.com/user-attachments/assets/47f5ea97-8b3c-42ce-ab88-6c871447af60" />
 
 ### Create Account
-![Oops! Create Account](docs/screenshots/signup.webp)
 <img width="1919" height="912" alt="5" src="https://github.com/user-attachments/assets/c343c1dc-5740-4c37-878e-aeca7b3a0f74" />
 
 
 ### Notes Dashboard and Activity Timeline
-![Oops! Notes Dashboard](docs/screenshots/dashboard.webp)
 <img width="1898" height="916" alt="1" src="https://github.com/user-attachments/assets/b8bf2db1-f7d6-4703-9929-400abdcee13f" />
 
 
 ### Activity History
-![Oops! Activity Timeline](docs/screenshots/activity.webp)
 <img width="526" height="668" alt="2" src="https://github.com/user-attachments/assets/be9e1c19-0539-4066-b147-716d3f08bbd0" />
 
 
 ### Trash and Restore
-![Oops! Trash and Restore](docs/screenshots/trash.webp)
 <img width="1334" height="888" alt="3" src="https://github.com/user-attachments/assets/d8efdbcc-f13d-4903-aea8-3094bc013ad2" />
 
 ## Features
